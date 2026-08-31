@@ -285,7 +285,7 @@ async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void
       const track = statsEl.createEl("div", { cls: "sdv-bar-track" });
       track.createEl("div", { cls: "sdv-bar-fill", attr: { style: `width:${pct}%;background:${color}` } });
       statsEl.createEl("span", { cls: "sdv-stat-final", text: String(final[key]) });
-      if (ev > 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev} EV)` });
+      if (ev >= 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev ?? 0} EV)` });
     }
   }
 
