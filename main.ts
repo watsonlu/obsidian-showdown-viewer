@@ -166,18 +166,22 @@ function parseShowdownSet(text: string): ShowdownSet | null {
 
 // ─── Stat calculation ─────────────────────────────────────────────────────────
 
-function calcStats(base: StatBlock, set: ShowdownSet): StatBlock {
+function calcStats(base: StatBlock, set: ShowdownSet, champions: boolean): StatBlock {
   const mods = set.nature ? (NATURE_MODS[set.nature] ?? { plus: null, minus: null }) : { plus: null, minus: null };
-  const level = set.level;
+  const level = champions ? 50 : set.level;
 
   const calc = (key: StatKey): number => {
     const b = base[key];
     const iv = set.ivs[key] ?? 31;
     const ev = set.evs[key] ?? 0;
+
+    const showdownEvCalc = champions ? 0 : Math.floor(ev / 4);
+
     if (key === "hp") {
-      return Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + level + 10;
+      return Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + level + 10;
     }
-    let stat = Math.floor((Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + 5));
+    let stat = Math.floor((Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + 5));
+    if (champions) stat += ev;
     if (mods.plus === key)  stat = Math.floor(stat * 1.1);
     if (mods.minus === key) stat = Math.floor(stat * 0.9);
     return stat;
@@ -233,7 +237,7 @@ function capitalize(s: string): string {
 }
 
 
-async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void> {
+async function renderSet(set: ShowdownSet, container: HTMLElement, champions: boolean): Promise<void> {
   const card = container.createEl("div", { cls: "sdv-card" });
 
   const loader = card.createEl("div", { cls: "sdv-loader", text: "Loading…" });
@@ -267,7 +271,7 @@ async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void
   // ── Stats ──
   if (data) {
     const base = extractBaseStats(data);
-    const final = calcStats(base, set);
+    const final = calcStats(base, set, champions);
     const mods = set.nature ? (NATURE_MODS[set.nature] ?? { plus: null, minus: null }) : { plus: null, minus: null };
 
     const statsEl = card.createEl("div", { cls: "sdv-stats" });
@@ -313,7 +317,22 @@ export default class ShowdownViewerPlugin extends Plugin {
           container.createEl("div", { cls: "sdv-error", text: `Could not parse set:\n${raw}` });
           continue;
         }
-        await renderSet(set, container);
+        await renderSet(set, container, false);
+      }
+    });
+
+    this.registerMarkdownCodeBlockProcessor("champions", async (source, el) => {
+      const container = el.createEl("div", { cls: "sdv-container" });
+
+      const rawSets = source.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+
+      for (const raw of rawSets) {
+        const set = parseShowdownSet(raw);
+        if (!set) {
+          container.createEl("div", { cls: "sdv-error", text: `Could not parse set:\n${raw}` });
+          continue;
+        }
+        await renderSet(set, container, true);
       }
     });
   }
