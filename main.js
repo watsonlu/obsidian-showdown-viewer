@@ -166,8 +166,8 @@ function parseShowdownSet(text) {
       set.ability = line.replace(/^Ability:\s*/i, "").trim();
     } else if (line.startsWith("Level:")) {
       set.level = parseInt(line.replace(/^Level:\s*/i, ""), 10) || 100;
-    } else if (line.startsWith("EVs:")) {
-      set.evs = parseEvLine(line);
+    } else if (line.startsWith("EVs:") || line.startsWith("SPs:")) {
+      set.evs = parseEvLine(line.replace(/^SPs:/i, "EVs:"));
     } else if (line.startsWith("IVs:")) {
       set.ivs = parseIvLine(line);
     } else if (/Nature$/i.test(line)) {
