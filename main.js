@@ -166,8 +166,8 @@ function parseShowdownSet(text) {
       set.ability = line.replace(/^Ability:\s*/i, "").trim();
     } else if (line.startsWith("Level:")) {
       set.level = parseInt(line.replace(/^Level:\s*/i, ""), 10) || 100;
-    } else if (line.startsWith("EVs:")) {
-      set.evs = parseEvLine(line);
+    } else if (line.startsWith("EVs:") || line.startsWith("SPs:")) {
+      set.evs = parseEvLine(line.replace(/^SPs:/i, "EVs:"));
     } else if (line.startsWith("IVs:")) {
       set.ivs = parseIvLine(line);
     } else if (/Nature$/i.test(line)) {
@@ -178,19 +178,23 @@ function parseShowdownSet(text) {
   }
   return set;
 }
-function calcStats(base, set) {
+function calcStats(base, set, champions) {
   var _a;
   const mods = set.nature ? (_a = NATURE_MODS[set.nature]) != null ? _a : { plus: null, minus: null } : { plus: null, minus: null };
-  const level = set.level;
+  const level = champions ? 50 : set.level;
   const calc = (key) => {
     var _a2, _b;
     const b = base[key];
     const iv = (_a2 = set.ivs[key]) != null ? _a2 : 31;
     const ev = (_b = set.evs[key]) != null ? _b : 0;
+
+    const showdownEvCalc = champions ? 0 : Math.floor(ev / 4)
+
     if (key === "hp") {
-      return Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + level + 10;
+      let stat = Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + level + 10;
     }
-    let stat = Math.floor(Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + 5);
+    let stat = Math.floor(Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + 5);
+    if (champions) stat += ev;
     if (mods.plus === key) stat = Math.floor(stat * 1.1);
     if (mods.minus === key) stat = Math.floor(stat * 0.9);
     return stat;
@@ -238,7 +242,7 @@ function extractBaseStats(data) {
 function capitalize(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
-function renderSet(set, container) {
+function renderSet(set, container, champions) {
   return __async(this, null, function* () {
     var _a, _b, _c, _d;
     const card = container.createEl("div", { cls: "sdv-card" });
@@ -251,6 +255,9 @@ function renderSet(set, container) {
       header.createEl("img", { cls: "sdv-sprite", attr: { src: spriteUrl, alt: set.species } });
     }
     const info = header.createEl("div", { cls: "sdv-info" });
+    const championsLogo = "https://images.wikidexcdn.net/mwuploads/wikidex/thumb/0/06/latest/20250227220210/Logo_Pok%C3%A9mon_Champions.png/320px-Logo_Pok%C3%A9mon_Champions.png";
+    const showdownLogo = "https://upload.wikimedia.org/wikipedia/commons/7/78/Pokemon_showdown_icon.png";
+    info.createEl("img", { cls: "sdv-version", attr: {src : champions ? championsLogo : showdownLogo} });
     const nameLine = info.createEl("div", { cls: "sdv-name" });
     nameLine.createEl("span", { cls: "sdv-species", text: set.nickname ? `${set.nickname} (${set.species})` : set.species });
     if (set.gender) nameLine.createEl("span", { cls: `sdv-gender sdv-gender-${set.gender.toLowerCase()}`, text: ` (${set.gender})` });
@@ -265,7 +272,7 @@ function renderSet(set, container) {
     }
     if (data) {
       const base = extractBaseStats(data);
-      const final = calcStats(base, set);
+      const final = calcStats(base, set, champions);
       const mods = set.nature ? (_c = NATURE_MODS[set.nature]) != null ? _c : { plus: null, minus: null } : { plus: null, minus: null };
       const statsEl = card.createEl("div", { cls: "sdv-stats" });
       for (const key of STAT_ORDER) {
@@ -280,7 +287,7 @@ function renderSet(set, container) {
         const track = statsEl.createEl("div", { cls: "sdv-bar-track" });
         track.createEl("div", { cls: "sdv-bar-fill", attr: { style: `width:${pct}%;background:${color}` } });
         statsEl.createEl("span", { cls: "sdv-stat-final", text: String(final[key]) });
-        if (ev > 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev} EV)` });
+        if (ev >= 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev != null ? ev : 0} ${champions ? `SPs` : `EVs`})` });
       }
     }
     if (set.moves.length > 0) {
@@ -304,7 +311,21 @@ var ShowdownViewerPlugin = class extends import_obsidian.Plugin {
 ${raw}` });
             continue;
           }
-          yield renderSet(set, container);
+          yield renderSet(set, container, false);
+        }
+      }));
+
+      this.registerMarkdownCodeBlockProcessor("champions", (source, el) => __async(this, null, function* () {
+        const container = el.createEl("div", { cls: "sdv-container" });
+        const rawSets = source.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+        for (const raw of rawSets) {
+          const set = parseShowdownSet(raw);
+          if (!set) {
+            container.createEl("div", { cls: "sdv-error", text: `Could not parse set:
+${raw}` });
+            continue;
+          }
+          yield renderSet(set, container, true);
         }
       }));
     });

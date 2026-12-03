@@ -150,8 +150,8 @@ function parseShowdownSet(text: string): ShowdownSet | null {
       set.ability = line.replace(/^Ability:\s*/i, "").trim();
     } else if (line.startsWith("Level:")) {
       set.level = parseInt(line.replace(/^Level:\s*/i, ""), 10) || 100;
-    } else if (line.startsWith("EVs:")) {
-      set.evs = parseEvLine(line);
+    } else if (line.startsWith("EVs:") || line.startsWith("SPs:")) {
+      set.evs = parseEvLine(line.replace(/^SPs:/i, "EVs:"));
     } else if (line.startsWith("IVs:")) {
       set.ivs = parseIvLine(line);
     } else if (/Nature$/i.test(line)) {
@@ -166,18 +166,22 @@ function parseShowdownSet(text: string): ShowdownSet | null {
 
 // ─── Stat calculation ─────────────────────────────────────────────────────────
 
-function calcStats(base: StatBlock, set: ShowdownSet): StatBlock {
+function calcStats(base: StatBlock, set: ShowdownSet, champions: boolean): StatBlock {
   const mods = set.nature ? (NATURE_MODS[set.nature] ?? { plus: null, minus: null }) : { plus: null, minus: null };
-  const level = set.level;
+  const level = champions ? 50 : set.level;
 
   const calc = (key: StatKey): number => {
     const b = base[key];
     const iv = set.ivs[key] ?? 31;
     const ev = set.evs[key] ?? 0;
+
+    const showdownEvCalc = champions ? 0 : Math.floor(ev / 4);
+
     if (key === "hp") {
-      return Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + level + 10;
+      return Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + level + 10;
     }
-    let stat = Math.floor((Math.floor((2 * b + iv + Math.floor(ev / 4)) * level / 100) + 5));
+    let stat = Math.floor((Math.floor((2 * b + iv + showdownEvCalc) * level / 100) + 5));
+    if (champions) stat += ev;
     if (mods.plus === key)  stat = Math.floor(stat * 1.1);
     if (mods.minus === key) stat = Math.floor(stat * 0.9);
     return stat;
@@ -233,7 +237,7 @@ function capitalize(s: string): string {
 }
 
 
-async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void> {
+async function renderSet(set: ShowdownSet, container: HTMLElement, champions: boolean): Promise<void> {
   const card = container.createEl("div", { cls: "sdv-card" });
 
   const loader = card.createEl("div", { cls: "sdv-loader", text: "Loading…" });
@@ -249,6 +253,10 @@ async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void
   }
 
   const info = header.createEl("div", { cls: "sdv-info" });
+
+  const championsLogo = "https://images.wikidexcdn.net/mwuploads/wikidex/thumb/0/06/latest/20250227220210/Logo_Pok%C3%A9mon_Champions.png/320px-Logo_Pok%C3%A9mon_Champions.png";
+  const showdownLogo = "https://upload.wikimedia.org/wikipedia/commons/7/78/Pokemon_showdown_icon.png";
+  info.createEl("img", { cls: "sdv-version", attr: {src : champions ? championsLogo : showdownLogo} });
 
   const nameLine = info.createEl("div", { cls: "sdv-name" });
   nameLine.createEl("span", { cls: "sdv-species", text: set.nickname ? `${set.nickname} (${set.species})` : set.species });
@@ -267,7 +275,7 @@ async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void
   // ── Stats ──
   if (data) {
     const base = extractBaseStats(data);
-    const final = calcStats(base, set);
+    const final = calcStats(base, set, champions);
     const mods = set.nature ? (NATURE_MODS[set.nature] ?? { plus: null, minus: null }) : { plus: null, minus: null };
 
     const statsEl = card.createEl("div", { cls: "sdv-stats" });
@@ -285,7 +293,7 @@ async function renderSet(set: ShowdownSet, container: HTMLElement): Promise<void
       const track = statsEl.createEl("div", { cls: "sdv-bar-track" });
       track.createEl("div", { cls: "sdv-bar-fill", attr: { style: `width:${pct}%;background:${color}` } });
       statsEl.createEl("span", { cls: "sdv-stat-final", text: String(final[key]) });
-      if (ev > 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev} EV)` });
+      if (ev > 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev} ${champions ? `SPs` : `EVs`})` });
     }
   }
 
@@ -313,7 +321,22 @@ export default class ShowdownViewerPlugin extends Plugin {
           container.createEl("div", { cls: "sdv-error", text: `Could not parse set:\n${raw}` });
           continue;
         }
-        await renderSet(set, container);
+        await renderSet(set, container, false);
+      }
+    });
+
+    this.registerMarkdownCodeBlockProcessor("champions", async (source, el) => {
+      const container = el.createEl("div", { cls: "sdv-container" });
+
+      const rawSets = source.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+
+      for (const raw of rawSets) {
+        const set = parseShowdownSet(raw);
+        if (!set) {
+          container.createEl("div", { cls: "sdv-error", text: `Could not parse set:\n${raw}` });
+          continue;
+        }
+        await renderSet(set, container, true);
       }
     });
   }
