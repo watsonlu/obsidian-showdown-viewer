@@ -255,6 +255,9 @@ function renderSet(set, container, champions) {
       header.createEl("img", { cls: "sdv-sprite", attr: { src: spriteUrl, alt: set.species } });
     }
     const info = header.createEl("div", { cls: "sdv-info" });
+    const championsLogo = "https://images.wikidexcdn.net/mwuploads/wikidex/thumb/0/06/latest/20250227220210/Logo_Pok%C3%A9mon_Champions.png/320px-Logo_Pok%C3%A9mon_Champions.png";
+    const showdownLogo = "https://upload.wikimedia.org/wikipedia/commons/7/78/Pokemon_showdown_icon.png";
+    info.createEl("img", { cls: "sdv-version", attr: {src : champions ? championsLogo : showdownLogo} });
     const nameLine = info.createEl("div", { cls: "sdv-name" });
     nameLine.createEl("span", { cls: "sdv-species", text: set.nickname ? `${set.nickname} (${set.species})` : set.species });
     if (set.gender) nameLine.createEl("span", { cls: `sdv-gender sdv-gender-${set.gender.toLowerCase()}`, text: ` (${set.gender})` });
@@ -284,7 +287,7 @@ function renderSet(set, container, champions) {
         const track = statsEl.createEl("div", { cls: "sdv-bar-track" });
         track.createEl("div", { cls: "sdv-bar-fill", attr: { style: `width:${pct}%;background:${color}` } });
         statsEl.createEl("span", { cls: "sdv-stat-final", text: String(final[key]) });
-        if (ev >= 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev != null ? ev : 0} EV)` });
+        if (ev >= 0) statsEl.createEl("span", { cls: "sdv-stat-ev", text: `(${ev != null ? ev : 0} ${champions ? `SPs` : `EVs`})` });
       }
     }
     if (set.moves.length > 0) {
